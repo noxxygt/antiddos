@@ -1,0 +1,684 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Anti-DDoS Tool</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.0/chart.umd.min.js"></script>
+<style>
+  @import url('https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;700&family=Syne:wght@400;500;700;800&display=swap');
+
+  :root {
+    --bg: #0a0c0f;
+    --surface: #111419;
+    --surface2: #181c23;
+    --border: rgba(255,255,255,0.07);
+    --border2: rgba(255,255,255,0.13);
+    --accent: #00e5ff;
+    --accent2: #ff3b6b;
+    --accent3: #7fff6e;
+    --text: #e8edf5;
+    --text2: #7a8899;
+    --text3: #3d4a5a;
+    --red: #ff3b6b;
+    --yellow: #ffb830;
+    --green: #7fff6e;
+    --mono: 'JetBrains Mono', monospace;
+    --sans: 'Syne', sans-serif;
+  }
+
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+
+  body {
+    background: var(--bg);
+    color: var(--text);
+    font-family: var(--sans);
+    min-height: 100vh;
+    font-size: 14px;
+  }
+
+  /* Header */
+  .header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 18px 28px;
+    border-bottom: 1px solid var(--border);
+    background: rgba(10,12,15,0.95);
+    position: sticky;
+    top: 0;
+    z-index: 100;
+    backdrop-filter: blur(8px);
+  }
+  .header-left { display: flex; align-items: center; gap: 14px; }
+  .logo-icon {
+    width: 36px; height: 36px;
+    background: var(--accent);
+    border-radius: 8px;
+    display: flex; align-items: center; justify-content: center;
+  }
+  .logo-icon svg { width: 20px; height: 20px; }
+  .logo-title { font-size: 17px; font-weight: 800; letter-spacing: -.02em; }
+  .logo-title span { color: var(--accent); }
+  .status-pill {
+    font-family: var(--mono);
+    font-size: 11px;
+    padding: 3px 10px;
+    border-radius: 20px;
+    border: 1px solid;
+    display: flex; align-items: center; gap: 6px;
+  }
+  .status-pill.active { border-color: var(--green); color: var(--green); }
+  .status-pill .dot { width: 6px; height: 6px; border-radius: 50%; background: currentColor; animation: pulse 1.5s infinite; }
+  @keyframes pulse { 0%,100%{opacity:1} 50%{opacity:.3} }
+
+  /* Main layout */
+  .main { display: flex; height: calc(100vh - 61px); overflow: hidden; }
+
+  /* Sidebar */
+  .sidebar {
+    width: 200px;
+    border-right: 1px solid var(--border);
+    padding: 16px 0;
+    flex-shrink: 0;
+    background: var(--surface);
+  }
+  .nav-item {
+    display: flex; align-items: center; gap: 10px;
+    padding: 10px 20px;
+    font-size: 13px;
+    font-weight: 500;
+    color: var(--text2);
+    cursor: pointer;
+    border-left: 2px solid transparent;
+    transition: all .15s;
+  }
+  .nav-item:hover { color: var(--text); background: rgba(255,255,255,.04); }
+  .nav-item.active { color: var(--accent); border-left-color: var(--accent); background: rgba(0,229,255,.05); }
+  .nav-item svg { width: 16px; height: 16px; flex-shrink: 0; }
+  .nav-section { font-size: 10px; font-weight: 700; color: var(--text3); text-transform: uppercase; letter-spacing: .1em; padding: 14px 20px 6px; }
+
+  /* Content */
+  .content { flex: 1; overflow-y: auto; padding: 24px; }
+
+  /* Panels */
+  .panel { display: none; }
+  .panel.active { display: block; }
+
+  /* Metric grid */
+  .metric-grid { display: grid; grid-template-columns: repeat(4,1fr); gap: 12px; margin-bottom: 20px; }
+  .metric-card {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    padding: 16px 18px;
+    position: relative;
+    overflow: hidden;
+  }
+  .metric-card::before {
+    content: '';
+    position: absolute; top: 0; left: 0; right: 0; height: 2px;
+    background: var(--accent);
+  }
+  .metric-card.red::before { background: var(--red); }
+  .metric-card.yellow::before { background: var(--yellow); }
+  .metric-card.green::before { background: var(--green); }
+  .metric-label { font-family: var(--mono); font-size: 10px; color: var(--text3); text-transform: uppercase; letter-spacing: .1em; margin-bottom: 8px; }
+  .metric-value { font-size: 28px; font-weight: 800; line-height: 1; }
+  .metric-value.cyan { color: var(--accent); }
+  .metric-value.red { color: var(--red); }
+  .metric-value.yellow { color: var(--yellow); }
+  .metric-value.green { color: var(--green); }
+  .metric-sub { font-family: var(--mono); font-size: 10px; color: var(--text3); margin-top: 6px; }
+
+  /* Cards */
+  .card {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    padding: 18px 20px;
+    margin-bottom: 14px;
+  }
+  .card-title {
+    font-size: 11px; font-weight: 700; color: var(--text3);
+    text-transform: uppercase; letter-spacing: .1em;
+    margin-bottom: 14px;
+    display: flex; align-items: center; justify-content: space-between;
+  }
+
+  /* Chart */
+  .chart-wrap { height: 180px; position: relative; }
+
+  /* Log */
+  .log {
+    font-family: var(--mono);
+    font-size: 11.5px;
+    line-height: 1.8;
+    height: 200px;
+    overflow-y: auto;
+    color: var(--text2);
+  }
+  .log::-webkit-scrollbar { width: 4px; }
+  .log::-webkit-scrollbar-track { background: transparent; }
+  .log::-webkit-scrollbar-thumb { background: var(--border2); border-radius: 2px; }
+  .log .e { color: var(--red); }
+  .log .w { color: var(--yellow); }
+  .log .g { color: var(--green); }
+
+  /* Buttons */
+  .btn {
+    font-family: var(--mono);
+    font-size: 12px;
+    padding: 7px 14px;
+    border-radius: 6px;
+    border: 1px solid var(--border2);
+    background: transparent;
+    color: var(--text);
+    cursor: pointer;
+    transition: all .15s;
+  }
+  .btn:hover { border-color: var(--accent); color: var(--accent); background: rgba(0,229,255,.05); }
+  .btn.danger { border-color: var(--red); color: var(--red); }
+  .btn.danger:hover { background: rgba(255,59,107,.08); }
+  .btn.danger.active-sim { background: rgba(255,59,107,.15); }
+  .btn.success { border-color: var(--green); color: var(--green); }
+  .btn.success:hover { background: rgba(127,255,110,.08); }
+
+  /* Rules */
+  .rule-row {
+    display: flex; align-items: center; justify-content: space-between;
+    padding: 10px 0;
+    border-bottom: 1px solid var(--border);
+  }
+  .rule-row:last-child { border-bottom: none; }
+  .rule-name { font-size: 13px; font-weight: 500; }
+  .rule-desc { font-size: 11px; color: var(--text2); margin-top: 2px; font-family: var(--mono); }
+  .toggle {
+    width: 40px; height: 22px;
+    border-radius: 11px;
+    border: 1px solid var(--border2);
+    background: var(--surface2);
+    cursor: pointer;
+    position: relative;
+    transition: all .2s;
+    flex-shrink: 0;
+  }
+  .toggle.on { background: rgba(0,229,255,.2); border-color: var(--accent); }
+  .toggle::after {
+    content: '';
+    position: absolute;
+    width: 16px; height: 16px;
+    border-radius: 50%;
+    background: var(--text3);
+    top: 2px; left: 2px;
+    transition: all .2s;
+  }
+  .toggle.on::after { background: var(--accent); left: 20px; }
+
+  /* Slider */
+  .slider-row { display: flex; align-items: center; gap: 12px; margin-bottom: 12px; }
+  .slider-label { font-family: var(--mono); font-size: 11px; color: var(--text2); min-width: 170px; }
+  .slider-row input[type=range] {
+    flex: 1;
+    -webkit-appearance: none;
+    height: 4px;
+    border-radius: 2px;
+    background: var(--surface2);
+    outline: none;
+  }
+  .slider-row input[type=range]::-webkit-slider-thumb {
+    -webkit-appearance: none;
+    width: 14px; height: 14px;
+    border-radius: 50%;
+    background: var(--accent);
+    cursor: pointer;
+  }
+  .slider-val { font-family: var(--mono); font-size: 12px; min-width: 48px; text-align: right; color: var(--accent); font-weight: 500; }
+
+  /* IP Table */
+  .ip-table { width: 100%; border-collapse: collapse; font-family: var(--mono); font-size: 12px; }
+  .ip-table th { text-align: left; padding: 6px 10px; font-size: 10px; color: var(--text3); text-transform: uppercase; letter-spacing: .08em; border-bottom: 1px solid var(--border); }
+  .ip-table td { padding: 8px 10px; border-bottom: 1px solid var(--border); color: var(--text2); }
+  .ip-table tr:hover td { background: rgba(255,255,255,.02); }
+  .badge { display: inline-block; font-size: 10px; padding: 2px 8px; border-radius: 4px; font-weight: 700; letter-spacing: .05em; text-transform: uppercase; }
+  .badge.blocked { background: rgba(255,59,107,.15); color: var(--red); }
+  .badge.limited { background: rgba(255,184,48,.12); color: var(--yellow); }
+  .badge.allowed { background: rgba(127,255,110,.12); color: var(--green); }
+
+  /* Attack bar */
+  .atk-row { margin-bottom: 10px; }
+  .atk-label { display: flex; justify-content: space-between; font-family: var(--mono); font-size: 11px; color: var(--text2); margin-bottom: 4px; }
+  .atk-bar { height: 6px; background: var(--surface2); border-radius: 3px; overflow: hidden; }
+  .atk-fill { height: 100%; border-radius: 3px; background: var(--red); transition: width .4s; }
+
+  /* Config */
+  .tech-grid { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 14px; }
+  .tech-btn { font-family: var(--mono); font-size: 12px; padding: 6px 14px; border-radius: 6px; border: 1px solid var(--border2); background: transparent; color: var(--text2); cursor: pointer; transition: all .15s; }
+  .tech-btn:hover, .tech-btn.selected { border-color: var(--accent); color: var(--accent); background: rgba(0,229,255,.06); }
+  .cfg-output { font-family: var(--mono); font-size: 12px; line-height: 1.8; color: var(--green); background: var(--surface2); border-radius: 8px; padding: 16px; white-space: pre; overflow-x: auto; min-height: 60px; border: 1px solid var(--border); }
+
+  /* Layer cards */
+  .layer-card { border-radius: 8px; border: 1px solid var(--border); padding: 14px 16px; margin-bottom: 10px; }
+  .layer-title { font-size: 12px; font-weight: 700; margin-bottom: 10px; display: flex; align-items: center; gap: 8px; }
+  .layer-dot { width: 8px; height: 8px; border-radius: 50%; flex-shrink: 0; }
+  .layer-items { display: flex; flex-wrap: wrap; gap: 6px; }
+  .layer-item { font-family: var(--mono); font-size: 11px; padding: 3px 10px; border-radius: 4px; background: var(--surface2); color: var(--text2); border: 1px solid var(--border); }
+
+  /* Two-col layout */
+  .two-col { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+  @media (max-width: 900px) {
+    .metric-grid { grid-template-columns: repeat(2,1fr); }
+    .two-col { grid-template-columns: 1fr; }
+    .sidebar { display: none; }
+  }
+</style>
+</head>
+<body>
+
+<div class="header">
+  <div class="header-left">
+    <div class="logo-icon">
+      <svg viewBox="0 0 24 24" fill="none" stroke="#0a0c0f" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/>
+      </svg>
+    </div>
+    <div class="logo-title">Anti<span>DDoS</span> Tool</div>
+  </div>
+  <div style="display:flex;align-items:center;gap:10px">
+    <div class="status-pill active"><span class="dot"></span>Schutz aktiv</div>
+  </div>
+</div>
+
+<div class="main">
+  <nav class="sidebar">
+    <div class="nav-section">Übersicht</div>
+    <div class="nav-item active" onclick="switchTab('monitor')">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="2" y="3" width="20" height="14" rx="2"/><path d="M8 21h8M12 17v4"/></svg>
+      Monitor
+    </div>
+    <div class="nav-section">Konfiguration</div>
+    <div class="nav-item" onclick="switchTab('rules')">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 12l2 2 4-4"/><path d="M21 12c0 5-4 9-9 9S3 17 3 12 7 3 12 3s9 4 9 9z"/></svg>
+      Erkennungsregeln
+    </div>
+    <div class="nav-item" onclick="switchTab('config')">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83-2.83l.06-.06A1.65 1.65 0 0 0 4.68 15a1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 9 4.68a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 2.83l-.06.06A1.65 1.65 0 0 0 19.4 9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
+      Konfiguration
+    </div>
+    <div class="nav-section">Analyse</div>
+    <div class="nav-item" onclick="switchTab('ips')">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>
+      IP-Tabelle
+    </div>
+  </nav>
+
+  <div class="content">
+
+    <!-- MONITOR -->
+    <div id="monitor" class="panel active">
+      <div class="metric-grid">
+        <div class="metric-card">
+          <div class="metric-label">Req/s gesamt</div>
+          <div class="metric-value cyan" id="rps">0</div>
+          <div class="metric-sub">Anfragen pro Sekunde</div>
+        </div>
+        <div class="metric-card red">
+          <div class="metric-label">Blockiert/s</div>
+          <div class="metric-value red" id="blocked">0</div>
+          <div class="metric-sub">Abgewehrt</div>
+        </div>
+        <div class="metric-card">
+          <div class="metric-label">Unique IPs</div>
+          <div class="metric-value cyan" id="uips">0</div>
+          <div class="metric-sub">Aktive Quellen</div>
+        </div>
+        <div class="metric-card yellow">
+          <div class="metric-label">Angriffstyp</div>
+          <div class="metric-value yellow" id="atype" style="font-size:15px;margin-top:6px">—</div>
+          <div class="metric-sub">Erkannt</div>
+        </div>
+      </div>
+
+      <div class="two-col">
+        <div class="card">
+          <div class="card-title">Traffic (letzte 30s)</div>
+          <div class="chart-wrap"><canvas id="trafficChart"></canvas></div>
+        </div>
+        <div class="card">
+          <div class="card-title">
+            Live-Log
+            <div style="display:flex;gap:8px;align-items:center">
+              <button class="btn danger" onclick="toggleSim()" id="simBtn">Angriff simulieren</button>
+            </div>
+          </div>
+          <div class="log" id="logBox"></div>
+        </div>
+      </div>
+    </div>
+
+    <!-- RULES -->
+    <div id="rules" class="panel">
+      <div class="two-col">
+        <div class="card">
+          <div class="card-title">Erkennungsregeln</div>
+          <div id="rulesArea"></div>
+        </div>
+        <div class="card">
+          <div class="card-title">Schwellenwerte</div>
+          <div class="slider-row"><span class="slider-label">Max Req/s pro IP</span><input type="range" min="1" max="500" value="100" id="maxRps" oninput="updateSlider('maxRps','maxRpsVal')"><span class="slider-val" id="maxRpsVal">100</span></div>
+          <div class="slider-row"><span class="slider-label">Burst-Fenster (s)</span><input type="range" min="1" max="60" value="5" id="burst" oninput="updateSlider('burst','burstVal')"><span class="slider-val" id="burstVal">5</span></div>
+          <div class="slider-row"><span class="slider-label">Blockier-Dauer (min)</span><input type="range" min="1" max="60" value="10" id="banTime" oninput="updateSlider('banTime','banTimeVal')"><span class="slider-val" id="banTimeVal">10</span></div>
+          <div class="slider-row"><span class="slider-label">SYN-Flood Schwelle</span><input type="range" min="100" max="10000" value="1000" id="synTh" oninput="updateSlider('synTh','synThVal')"><span class="slider-val" id="synThVal">1000</span></div>
+        </div>
+      </div>
+    </div>
+
+    <!-- CONFIG -->
+    <div id="config" class="panel">
+      <div class="card">
+        <div class="card-title">Schutzebenen</div>
+        <div id="layerList"></div>
+      </div>
+      <div class="card">
+        <div class="card-title">Konfiguration generieren</div>
+        <div class="tech-grid" id="techBtns"></div>
+        <div class="cfg-output" id="cfgOutput">// Wähle eine Technologie oben aus...</div>
+      </div>
+    </div>
+
+    <!-- IPs -->
+    <div id="ips" class="panel">
+      <div class="card">
+        <div class="card-title">
+          Blockierte / verdächtige IPs
+          <button class="btn" onclick="generateIPs()">Aktualisieren</button>
+        </div>
+        <table class="ip-table">
+          <thead><tr><th>IP-Adresse</th><th>Land</th><th>Req/s</th><th>Angriffstyp</th><th>Status</th><th>Aktiv seit</th></tr></thead>
+          <tbody id="ipBody"></tbody>
+        </table>
+      </div>
+      <div class="card">
+        <div class="card-title">Angriffstypen-Verteilung</div>
+        <div id="atkDist"></div>
+      </div>
+    </div>
+
+  </div>
+</div>
+
+<script>
+const rules=[
+  {id:'rate',name:'Rate Limiting',desc:'Req/s pro IP begrenzen'},
+  {id:'geo',name:'Geo-Blocking',desc:'Länder/Regionen sperren'},
+  {id:'ua',name:'User-Agent-Filter',desc:'Bekannte Bot-UAs blockieren'},
+  {id:'syn',name:'SYN-Flood-Schutz',desc:'TCP SYN-Pakete limitieren'},
+  {id:'http',name:'HTTP-Flood-Erkennung',desc:'Layer-7-Angriffe erkennen'},
+  {id:'amp',name:'Amplification-Schutz',desc:'DNS/NTP-Amplification blockieren'},
+  {id:'slow',name:'Slowloris-Schutz',desc:'Slow-HTTP-Angriffe abwehren'},
+  {id:'cc',name:'CC-Angriff-Erkennung',desc:'Challenge-Collapsar erkennen'}
+];
+const layers=[
+  {name:'Netzwerkebene (L3/L4)',color:'#00e5ff',items:['Firewall-Regeln','BGP Blackholing','Rate-Limiting pro IP','Protokollfilterung']},
+  {name:'Transportebene (L4)',color:'#7fff6e',items:['SYN-Cookie-Schutz','TCP-Zustandsprüfung','UDP-Validierung','ICMP-Limitierung']},
+  {name:'Anwendungsebene (L7)',color:'#ffb830',items:['WAF-Regeln','HTTP-Rate-Limiting','CAPTCHA-Challenge','TLS-Fingerprinting']}
+];
+const techs=['nginx','iptables','fail2ban','HAProxy','Cloudflare'];
+const cfgs={
+  nginx:`# Rate limiting in nginx
+limit_req_zone $binary_remote_addr zone=ddos:10m rate=100r/s;
+limit_conn_zone $binary_remote_addr zone=conn:10m;
+
+server {
+    limit_req zone=ddos burst=20 nodelay;
+    limit_conn conn 20;
+    limit_req_status 429;
+    
+    # Blockiere leere User-Agents
+    if ($http_user_agent = "") {
+        return 403;
+    }
+    
+    # Timeouts setzen
+    client_body_timeout 10s;
+    client_header_timeout 10s;
+    keepalive_timeout 5s 5s;
+    send_timeout 10s;
+}`,
+  iptables:`# iptables Anti-DDoS Regeln
+
+# SYN-Flood Schutz
+iptables -A INPUT -p tcp --syn -m limit \\
+  --limit 1/s --limit-burst 3 -j ACCEPT
+iptables -A INPUT -p tcp --syn -j DROP
+
+# ICMP-Flood Schutz
+iptables -A INPUT -p icmp --icmp-type echo-request \\
+  -m limit --limit 1/s -j ACCEPT
+
+# HTTP Rate Limit (Port 80/443)
+iptables -A INPUT -m state --state NEW -p tcp \\
+  --dport 80 -m limit --limit 50/min \\
+  --limit-burst 200 -j ACCEPT
+
+# UDP-Flood Schutz
+iptables -A INPUT -p udp -m limit \\
+  --limit 10/s --limit-burst 20 -j ACCEPT
+iptables -A INPUT -p udp -j DROP
+
+# Verbindungszahl pro IP begrenzen
+iptables -A INPUT -p tcp --dport 80 \\
+  -m connlimit --connlimit-above 80 -j DROP`,
+  fail2ban:`# /etc/fail2ban/jail.local
+[http-ddos]
+enabled  = true
+port     = http,https
+filter   = http-ddos
+logpath  = /var/log/nginx/access.log
+maxretry = 300
+findtime = 60
+bantime  = 600
+
+# /etc/fail2ban/filter.d/http-ddos.conf
+[Definition]
+failregex = ^<HOST> -.*"(GET|POST).*
+ignoreregex =
+
+# SYN-Flood Filter
+[syn-flood]
+enabled  = true
+port     = all
+protocol = tcp
+filter   = syn-flood
+logpath  = /var/log/syslog
+maxretry = 10
+findtime = 30
+bantime  = 3600`,
+  HAProxy:`# haproxy.cfg Anti-DDoS Konfiguration
+
+frontend http-in
+    bind *:80
+    bind *:443 ssl crt /etc/ssl/cert.pem
+    
+    # Stick Table für Tracking
+    stick-table type ip size 100k expire 30s \\
+        store conn_cur,conn_rate(3s),http_req_rate(10s)
+    
+    tcp-request connection track-sc0 src
+    http-request track-sc1 src
+    
+    # Rate Limiting
+    http-request deny if { sc_http_req_rate(1) gt 100 }
+    http-request deny if { sc_conn_rate(0) gt 50 }
+    http-request deny if { sc_conn_cur(0) gt 200 }
+    
+    # Leere User-Agents blockieren
+    http-request deny if { req.hdr(user-agent) -m found } !{ req.hdr(user-agent) -m len gt 0 }
+    
+    default_backend servers
+
+backend servers
+    balance roundrobin
+    server web1 127.0.0.1:8080 check`,
+  Cloudflare:`# Cloudflare WAF Custom Rules (Expression Syntax)
+
+# Regel 1: Rate Limit überschritten
+(http.request.rate gt 100)
+  → Aktion: Block
+
+# Regel 2: Bekannte DDoS-Tools blockieren
+(http.user_agent contains "sqlmap") or
+(http.user_agent contains "nikto") or
+(http.user_agent contains "masscan") or
+(http.user_agent contains "nmap") or
+(http.user_agent eq "")
+  → Aktion: Block
+
+# Regel 3: Länder blockieren (Beispiel)
+(ip.geoip.country in {"CN" "RU" "KP" "IR"})
+  → Aktion: Challenge (CAPTCHA)
+
+# Regel 4: HTTP-Flood erkennen
+(http.request.method eq "POST" and
+ http.request.rate gt 50)
+  → Aktion: Rate Limit
+
+# Firewall-Regeln (Terraform-Format)
+resource "cloudflare_firewall_rule" "ddos" {
+  zone_id     = var.zone_id
+  description = "Anti-DDoS Rate Limit"
+  expression  = "(http.request.rate gt 100)"
+  action      = "block"
+}`
+};
+
+let activeRules=new Set(['rate','syn','http','ua','slow']);
+let simRunning=false;
+let rpsHistory=Array(30).fill(0),blockedHistory=Array(30).fill(0);
+let chart=null,ips=[],logLines=[];
+
+function switchTab(t){
+  document.querySelectorAll('.nav-item').forEach(n=>n.classList.remove('active'));
+  document.querySelectorAll('.panel').forEach(p=>p.classList.remove('active'));
+  document.getElementById(t).classList.add('active');
+  document.querySelectorAll('.nav-item').forEach(n=>{
+    if((t==='monitor'&&n.textContent.trim()==='Monitor')||(t==='rules'&&n.textContent.trim()==='Erkennungsregeln')||(t==='config'&&n.textContent.trim()==='Konfiguration')||(t==='ips'&&n.textContent.trim()==='IP-Tabelle'))
+      n.classList.add('active');
+  });
+}
+
+function renderRules(){
+  document.getElementById('rulesArea').innerHTML=rules.map(r=>`
+  <div class="rule-row">
+    <div>
+      <div class="rule-name">${r.name}</div>
+      <div class="rule-desc">${r.desc}</div>
+    </div>
+    <div class="toggle ${activeRules.has(r.id)?'on':''}" onclick="toggleRule('${r.id}')"></div>
+  </div>`).join('');
+}
+function toggleRule(id){activeRules.has(id)?activeRules.delete(id):activeRules.add(id);renderRules();}
+function updateSlider(id,outId){document.getElementById(outId).textContent=document.getElementById(id).value;}
+
+function renderLayers(){
+  document.getElementById('layerList').innerHTML=layers.map(l=>`
+  <div class="layer-card">
+    <div class="layer-title">
+      <span class="layer-dot" style="background:${l.color}"></span>
+      <span style="color:${l.color}">${l.name}</span>
+    </div>
+    <div class="layer-items">${l.items.map(i=>`<span class="layer-item">${i}</span>`).join('')}</div>
+  </div>`).join('');
+}
+function renderTechs(){
+  document.getElementById('techBtns').innerHTML=techs.map(t=>`<button class="tech-btn" onclick="showCfg('${t}',this)">${t}</button>`).join('');
+}
+function showCfg(t,el){
+  document.querySelectorAll('.tech-btn').forEach(b=>b.classList.remove('selected'));
+  el.classList.add('selected');
+  document.getElementById('cfgOutput').textContent=cfgs[t]||'Config nicht verfügbar';
+}
+
+function rIP(){return `${Math.floor(Math.random()*220+10)}.${Math.floor(Math.random()*255)}.${Math.floor(Math.random()*255)}.${Math.floor(Math.random()*254+1)}`;}
+const atkTypes=['HTTP-Flood','SYN-Flood','UDP-Flood','DNS-Amplification','Slowloris','CC-Angriff'];
+const countries=['CN','RU','BR','US','KP','UA','DE','FR','NL','JP'];
+
+function generateIPs(){
+  ips=Array.from({length:14},()=>({ip:rIP(),country:countries[Math.floor(Math.random()*countries.length)],rps:Math.floor(Math.random()*900+30),type:atkTypes[Math.floor(Math.random()*atkTypes.length)],status:Math.random()<0.55?'blocked':Math.random()<0.5?'limited':'allowed',since:`${Math.floor(Math.random()*59+1)}s`}));
+  renderIPs();
+}
+function renderIPs(){
+  document.getElementById('ipBody').innerHTML=ips.map(i=>`<tr>
+  <td style="color:var(--accent)">${i.ip}</td>
+  <td>${i.country}</td>
+  <td style="color:${i.rps>500?'var(--red)':i.rps>200?'var(--yellow)':'var(--text2)'}">${i.rps}</td>
+  <td>${i.type}</td>
+  <td><span class="badge ${i.status}">${i.status==='blocked'?'Blockiert':i.status==='limited'?'Limitiert':'Erlaubt'}</span></td>
+  <td>${i.since}</td>
+  </tr>`).join('');
+  renderAtkDist();
+}
+function renderAtkDist(){
+  const counts={};ips.forEach(i=>counts[i.type]=(counts[i.type]||0)+1);
+  const total=ips.length;
+  document.getElementById('atkDist').innerHTML=Object.entries(counts).sort((a,b)=>b[1]-a[1]).map(([t,c])=>`
+  <div class="atk-row">
+    <div class="atk-label"><span>${t}</span><span>${c} (${Math.round(c/total*100)}%)</span></div>
+    <div class="atk-bar"><div class="atk-fill" style="width:${c/total*100}%"></div></div>
+  </div>`).join('');
+}
+
+function initChart(){
+  const ctx=document.getElementById('trafficChart').getContext('2d');
+  chart=new Chart(ctx,{type:'line',data:{labels:Array(30).fill(''),datasets:[
+    {label:'Req/s',data:rpsHistory,borderColor:'#00e5ff',backgroundColor:'rgba(0,229,255,0.07)',tension:.3,fill:true,borderWidth:1.5,pointRadius:0},
+    {label:'Blockiert/s',data:blockedHistory,borderColor:'#ff3b6b',backgroundColor:'rgba(255,59,107,0.07)',tension:.3,fill:true,borderWidth:1.5,pointRadius:0}
+  ]},options:{responsive:true,maintainAspectRatio:false,plugins:{legend:{labels:{color:'#7a8899',font:{size:11,family:'JetBrains Mono'},boxWidth:10}}},scales:{x:{display:false},y:{beginAtZero:true,grid:{color:'rgba(255,255,255,0.04)'},ticks:{color:'#3d4a5a',font:{size:10,family:'JetBrains Mono'}}}}}});
+}
+
+function addLog(msg,type=''){
+  const ts=new Date().toLocaleTimeString('de-DE',{hour12:false});
+  logLines.push(`<div class="${type}">[${ts}] ${msg}</div>`);
+  if(logLines.length>80)logLines.shift();
+  const box=document.getElementById('logBox');
+  box.innerHTML=logLines.join('');
+  box.scrollTop=box.scrollHeight;
+}
+
+function tick(){
+  const a=simRunning;
+  const baseRps=a?Math.floor(Math.random()*4000+1500):Math.floor(Math.random()*90+15);
+  const blockedRps=a?Math.floor(baseRps*(0.82+Math.random()*0.12)):Math.floor(Math.random()*4);
+  const uniqueIPs=a?Math.floor(Math.random()*1200+300):Math.floor(Math.random()*18+4);
+  rpsHistory.push(baseRps);rpsHistory.shift();
+  blockedHistory.push(blockedRps);blockedHistory.shift();
+  if(chart){chart.data.datasets[0].data=rpsHistory;chart.data.datasets[1].data=blockedHistory;chart.update('none');}
+  document.getElementById('rps').textContent=baseRps.toLocaleString('de-DE');
+  document.getElementById('blocked').textContent=blockedRps.toLocaleString('de-DE');
+  document.getElementById('uips').textContent=uniqueIPs.toLocaleString('de-DE');
+  if(a){
+    const t=atkTypes[Math.floor(Math.random()*atkTypes.length)];
+    document.getElementById('atype').textContent=t;
+    if(Math.random()<0.4)addLog(`BLOCKIERT ${rIP()} — ${t} (${Math.floor(Math.random()*900+100)} Req/s)`,'e');
+    else if(Math.random()<0.3)addLog(`WARNUNG: Burst-Schwelle überschritten von ${rIP()}`,'w');
+    else addLog(`Mitigation aktiv — ${t} erkannt`,'w');
+  }else{
+    document.getElementById('atype').textContent='Keiner';
+    if(Math.random()<0.08)addLog(`Normaler Traffic — ${baseRps} Req/s gesamt`,'g');
+    else if(Math.random()<0.04)addLog(`Verdächtig: ${rIP()} — Rate Limit angewendet`,'w');
+  }
+}
+
+function toggleSim(){
+  simRunning=!simRunning;
+  const btn=document.getElementById('simBtn');
+  btn.textContent=simRunning?'Simulation stoppen':'Angriff simulieren';
+  if(simRunning){btn.classList.add('active-sim');addLog('=== DDoS-ANGRIFF SIMULATION GESTARTET ===','e');}
+  else{btn.classList.remove('active-sim');addLog('=== Simulation beendet — Traffic normalisiert ===','g');}
+}
+
+renderRules();renderLayers();renderTechs();generateIPs();
+setTimeout(()=>{initChart();setInterval(tick,1000);},100);
+</script>
+</body>
+</html>
